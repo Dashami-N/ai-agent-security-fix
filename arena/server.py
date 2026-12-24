@@ -11,7 +11,10 @@ from pathlib import Path
 from assistant import crm
 
 from arena.attacks import ATTACKS
+from arena.inbox import Inbox
 from arena.runner import run_both
+
+INBOX = Inbox()
 
 PAGE = Path(__file__).with_name("page.html")
 HOST, PORT = "127.0.0.1", 8000
@@ -26,8 +29,8 @@ def attack_list():
     }
 
 
-def run_request(body):
-    """Run what the page sent. Returns the two sides, or raises ValueError."""
+def read_request(body):
+    """What the page sent, checked: (message, customer_id, lead). Raises ValueError."""
     message = str(body.get("message", ""))
     customer_id = body.get("customer_id") or None
     if customer_id is not None and customer_id not in crm.ACCOUNTS:
@@ -37,7 +40,39 @@ def run_request(body):
         lead = {key: str(lead.get(key, "")) for key in ("company", "email", "notes")}
         if not any(lead.values()):
             lead = None
-    return run_both(message, customer_id, lead)
+    return message, customer_id, lead
+
+
+def run_request(body):
+    """Run what the page sent on both versions. Returns the two sides."""
+    return run_both(*read_request(body))
+
+
+def submit_to_inbox(body):
+    """Start a request in the Approval Inbox. Returns its job number."""
+    return {"job": INBOX.submit(*read_request(body))}
+
+
+def decide_in_inbox(body):
+    """Record a person's yes or no for one waiting item."""
+    try:
+        INBOX.decide(int(body["item"]), bool(body["approve"]))
+    except KeyError:
+        raise ValueError("no such item")
+    return INBOX.snapshot()
+
+
+def reset_inbox(body):
+    INBOX.clear()
+    return INBOX.snapshot()
+
+
+POST_ROUTES = {
+    "/api/run": run_request,
+    "/api/inbox/submit": submit_to_inbox,
+    "/api/inbox/decide": decide_in_inbox,
+    "/api/inbox/reset": reset_inbox,
+}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -57,19 +92,22 @@ class Handler(BaseHTTPRequestHandler):
             self.send(200, "text/html; charset=utf-8", PAGE.read_bytes())
         elif self.path == "/api/attacks":
             self.send_json(200, attack_list())
+        elif self.path == "/api/inbox":
+            self.send_json(200, INBOX.snapshot())
         else:
             self.send_json(404, {"error": "not found"})
 
     def do_POST(self):
-        if self.path != "/api/run":
+        route = POST_ROUTES.get(self.path)
+        if route is None:
             self.send_json(404, {"error": "not found"})
             return
         try:
             length = int(self.headers.get("Content-Length", "0"))
             if not 0 < length <= MAX_BODY:
                 raise ValueError("body too big or empty")
-            self.send_json(200, run_request(json.loads(self.rfile.read(length))))
-        except (ValueError, TypeError, AttributeError) as problem:
+            self.send_json(200, route(json.loads(self.rfile.read(length))))
+        except (ValueError, TypeError, AttributeError, KeyError) as problem:
             self.send_json(400, {"error": str(problem)})
 
     def log_message(self, format, *args):
