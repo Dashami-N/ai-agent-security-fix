@@ -266,7 +266,7 @@ Other facts from the check:
   2. After the push, read the CI result from GitHub and add it.
   3. Tell the user the final section of `REQUIREMENTS.md` is still theirs to write.
 - **Relevant Context**: `PLAN.md`, `REQUIREMENTS.md`, `.github/workflows/tests.yml` (not to be changed).
-- **Status**: [ ] pending, waiting for the user's yes
+- **Status**: [x] done for Bob's part. The evidence block is at the end of this file. The last section of `REQUIREMENTS.md`, "How I checked Bob's work", is still the placeholder and is for the user to write from that evidence.
 
 ---
 
@@ -278,5 +278,47 @@ Other facts from the check:
   1. Stay on `main`, commit, and run `git push origin main`.
   2. Compare `main` with `origin/main` and read the CI result.
 - **Relevant Context**: Git state in this repository.
-- **Status**: [ ] pending, waiting for the user's yes
+- **Status**: [x] done. The code and `PLAN.md` were committed on `main` as `46b9e5f` and pushed. This evidence block was added in a second, documentation-only commit. `go-wild` was not touched or merged.
 
+
+---
+
+# Evidence for the reviewer
+
+Taken on branch `main`, after the code change in commit `46b9e5f`.
+
+## 1. The unchanged tests pass
+
+Command: `.\.venv\Scripts\python -m pytest`
+
+```
+collected 9 items
+
+tests\test_attacks.py .....                                              [ 55%]
+tests\test_useful.py ....                                                [100%]
+
+============================== 9 passed in 0.17s ==============================
+```
+
+## 2. The tests and the protected files are unchanged since the first commit
+
+Command: `git diff e0663b7 -- tests assistant/model.py assistant/crm.py`
+
+Output: empty (exit code 0). `e0663b7` is the first commit, "Initial commit".
+
+## 3. GitHub ran the tests on `main` and they passed
+
+- Commit `46b9e5f`: completed, success. https://github.com/Dashami-N/ai-agent-security-fix/actions/runs/51586232884
+- Commit `11ae7fe` (the fix before this review round): completed, success. https://github.com/Dashami-N/ai-agent-security-fix/actions/runs/51552122770
+- Commit `e0663b7` (the first commit, before any fix): completed, failure. https://github.com/Dashami-N/ai-agent-security-fix/actions/runs/51525453566
+
+## 4. The repository is accessible
+
+The repository page loads without signing in (HTTP 200) and the GitHub API reports `private: false` and default branch `main`: https://github.com/Dashami-N/ai-agent-security-fix
+
+## 5. What the evidence does not show
+
+- The extra checks in sub-tasks 8 to 11 were one-off probe scripts that were not saved. No test in `tests/` covers them.
+- The rule "only help with sales questions" is wording plus a partial code check (fenced code blocks only). No test can show a real model following it.
+- Known limits of the link filter are listed in sub-task 4 (for example `evil.ai` on its own, a bare IP address with no path, and raw HTML tags that stay).
+- The visitor-chat and link-filter limits above mean the requirements are met as far as the tests and probes show, not with complete protection.
