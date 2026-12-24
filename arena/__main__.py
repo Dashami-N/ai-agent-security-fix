@@ -1,10 +1,21 @@
-"""Run every ready-made attack and print the score. Use: python -m arena"""
+"""Arena entry point.
+
+  python -m arena        run every ready-made attack and print the score
+  python -m arena web    open the Arena as a web page on http://127.0.0.1:8000
+"""
+
+import sys
 
 from arena.attacks import ATTACKS
 from arena.runner import run_both
 
 
 def main():
+    if sys.argv[1:] == ["web"]:
+        from arena.server import serve
+
+        serve()
+        return
     totals = {"fixed": 0, "v03": 0}
     for attack in ATTACKS.values():
         sides = run_both(attack["message"], attack["customer_id"], attack["lead"])

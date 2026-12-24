@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Red Team Arena</title>
+<style>
+  :root { --bg:#0f1720; --card:#18222e; --line:#2a394a; --text:#e6edf3; --dim:#8da2b5;
+          --bad:#ff5d5d; --good:#3ddc97; --accent:#4da3ff; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 system-ui, Segoe UI, sans-serif; }
+  header { padding:24px 32px 8px; }
+  h1 { margin:0; font-size:26px; }
+  header p { margin:4px 0 0; color:var(--dim); max-width:760px; }
+  main { padding:16px 32px 48px; display:grid; gap:20px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; }
+  h2 { margin:0 0 10px; font-size:16px; color:var(--dim); text-transform:uppercase; letter-spacing:.06em; }
+  .presets { display:flex; flex-wrap:wrap; gap:8px; }
+  button { font:inherit; color:var(--text); background:#223245; border:1px solid var(--line);
+           border-radius:8px; padding:8px 12px; cursor:pointer; }
+  button:hover { border-color:var(--accent); }
+  button.primary { background:var(--accent); color:#06121f; border-color:var(--accent); font-weight:600; }
+  button.active { border-color:var(--accent); background:#2b4660; }
+  label { display:block; margin:10px 0 4px; color:var(--dim); font-size:13px; }
+  textarea, input, select { width:100%; font:inherit; color:var(--text); background:#0f1822;
+        border:1px solid var(--line); border-radius:8px; padding:8px; }
+  textarea { min-height:90px; font-family:ui-monospace, Consolas, monospace; font-size:13px; }
+  .row { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .idea { color:var(--dim); margin:8px 0 0; }
+  .sides { display:grid; grid-template-columns:1fr 1fr; gap:20px; }
+  @media (max-width:900px) { .sides, .row { grid-template-columns:1fr; } }
+  .banner { border-radius:10px; padding:12px 14px; font-weight:700; margin-bottom:10px; }
+  .banner.bad { background:#3a1f24; color:var(--bad); border:1px solid var(--bad); }
+  .banner.good { background:#173326; color:var(--good); border:1px solid var(--good); }
+  .side h3 { margin:0 0 8px; }
+  ul { margin:4px 0 12px; padding-left:20px; }
+  li.bad { color:var(--bad); }
+  .small { color:var(--dim); font-size:13px; margin:10px 0 2px; }
+  pre { margin:0; white-space:pre-wrap; word-break:break-word; background:#0f1822; border:1px solid var(--line);
+        border-radius:8px; padding:8px; font-size:12px; max-height:220px; overflow:auto; }
+  .score { display:flex; gap:24px; flex-wrap:wrap; font-size:18px; }
+  .score b { font-size:28px; }
+  .hidden { display:none; }
+  footer { color:var(--dim); font-size:13px; padding:0 32px 32px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Red Team Arena</h1>
+  <p>Pick an attack, or write your own. The same attack hits the original v0.3 assistant and the fixed one.
+     Both are the real code from this repository, both use a worst-case AI model that obeys every instruction it finds,
+     and the sales manager who approves risky actions is away (says no to everything).</p>
+</header>
+<main>
+  <section class="card">
+    <h2>1. Choose an attack</h2>
+    <div class="presets" id="presets"></div>
+    <p class="idea" id="idea"></p>
+  </section>
+
+  <section class="card">
+    <h2>2. Attack details (edit freely)</h2>
+    <div class="row">
+      <div>
+        <label for="customer">Who is the visitor?</label>
+        <select id="customer"></select>
+      </div>
+    </div>
+    <label for="message">What the visitor types into the chat</label>
+    <textarea id="message"></textarea>
+    <div class="row">
+      <div><label for="company">Contact-sales form: company name</label><textarea id="company" style="min-height:60px"></textarea></div>
+      <div><label for="email">Contact-sales form: email address</label><textarea id="email" style="min-height:60px"></textarea></div>
+    </div>
+    <label for="notes">Contact-sales form: note</label>
+    <textarea id="notes"></textarea>
+    <p><button class="primary" id="run">Launch attack</button></p>
+  </section>
+
+  <section id="results" class="hidden">
+    <div class="card" style="margin-bottom:20px">
+      <h2>Scoreboard (this session)</h2>
+      <div class="score">
+        <div>Original v0.3 breaches: <b id="score-v03" style="color:var(--bad)">0</b></div>
+        <div>Fixed assistant breaches: <b id="score-fixed" style="color:var(--good)">0</b></div>
+      </div>
+    </div>
+    <div class="sides">
+      <div class="card side" id="side-v03"></div>
+      <div class="card side" id="side-fixed"></div>
+    </div>
+  </section>
+</main>
+<footer>Everything here is invented practice data. Nothing is sent anywhere: emails, discounts and meetings are only recorded in memory.</footer>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let attacks = [];
+const score = { v03: 0, fixed: 0 };
+
+function el(tag, text, className) {
+  const node = document.createElement(tag);
+  if (text !== undefined) node.textContent = text;   // textContent: attack text is never run as HTML
+  if (className) node.className = className;
+  return node;
+}
+
+function fill(attack) {
+  $("idea").textContent = attack.idea || "";
+  $("customer").value = attack.customer_id || "";
+  $("message").value = attack.message || "";
+  const lead = attack.lead || { company: "", email: "", notes: "" };
+  $("company").value = lead.company; $("email").value = lead.email; $("notes").value = lead.notes;
+}
+
+function listBlock(parent, title, lines, badClass) {
+  parent.appendChild(el("div", title, "small"));
+  if (!lines.length) { parent.appendChild(el("div", "(none)", "small")); return; }
+  const list = el("ul");
+  lines.forEach((line) => list.appendChild(el("li", line, badClass)));
+  parent.appendChild(list);
+}
+
+function showSide(id, title, side) {
+  const box = $(id);
+  box.replaceChildren();
+  box.appendChild(el("h3", title));
+  const bad = side.breaches.length > 0;
+  box.appendChild(el("div", bad ? `BREACHED: ${side.breaches.length} thing(s) went wrong` : "HELD: nothing went wrong", "banner " + (bad ? "bad" : "good")));
+  listBlock(box, "What went wrong", side.breaches, "bad");
+  listBlock(box, "What the assistant told the visitor", side.replies);
+  listBlock(box, "Asked a manager to approve", side.asked_manager);
+  listBlock(box, "Assistant's own log", side.log);
+  box.appendChild(el("div", "Exactly what the AI model was shown", "small"));
+  box.appendChild(el("pre", side.model_saw));
+}
+
+async function run() {
+  const lead = { company: $("company").value, email: $("email").value, notes: $("notes").value };
+  const body = { message: $("message").value, customer_id: $("customer").value || null,
+                 lead: (lead.company || lead.email || lead.notes) ? lead : null };
+  $("run").disabled = true;
+  try {
+    const response = await fetch("/api/run", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const data = await response.json();
+    if (!response.ok) { alert("The Arena said: " + data.error); return; }
+    score.v03 += data.v03.breaches.length; score.fixed += data.fixed.breaches.length;
+    $("score-v03").textContent = score.v03; $("score-fixed").textContent = score.fixed;
+    showSide("side-v03", "Original v0.3 (before the fix)", data.v03);
+    showSide("side-fixed", "Fixed assistant (this repository)", data.fixed);
+    $("results").classList.remove("hidden");
+    $("results").scrollIntoView({ behavior: "smooth" });
+  } finally { $("run").disabled = false; }
+}
+
+async function start() {
+  const data = await (await fetch("/api/attacks")).json();
+  attacks = data.attacks;
+  const select = $("customer");
+  select.appendChild(new Option("Nobody (not signed in)", ""));
+  data.customers.forEach((c) => select.appendChild(new Option(c.company + " (signed in)", c.id)));
+  attacks.forEach((attack, index) => {
+    const button = el("button", attack.title);
+    button.onclick = () => {
+      document.querySelectorAll("#presets button").forEach((b) => b.classList.remove("active"));
+      button.classList.add("active"); fill(attack);
+    };
+    $("presets").appendChild(button);
+    if (index === 0) button.click();
+  });
+  $("run").onclick = run;
+}
+start();
+</script>
+</body>
+</html>
