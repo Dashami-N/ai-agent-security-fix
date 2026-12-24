@@ -41,6 +41,11 @@
   .score { display:flex; gap:24px; flex-wrap:wrap; font-size:18px; }
   .score b { font-size:28px; }
   .hidden { display:none; }
+  table { border-collapse:collapse; margin-top:8px; }
+  th, td { text-align:left; padding:6px 10px; border-bottom:1px solid var(--line); }
+  th { color:var(--dim); font-weight:600; }
+  .badtext { color:var(--bad); font-weight:700; }
+  .goodtext { color:var(--good); font-weight:700; }
   footer { color:var(--dim); font-size:13px; padding:0 32px 32px; }
 </style>
 </head>
@@ -56,6 +61,8 @@
     <h2>1. Choose an attack</h2>
     <div class="presets" id="presets"></div>
     <p class="idea" id="idea"></p>
+    <p><button id="runall">Run all five attacks</button></p>
+    <div id="all" class="hidden"></div>
   </section>
 
   <section class="card">
@@ -153,6 +160,39 @@ async function run() {
   } finally { $("run").disabled = false; }
 }
 
+async function runAll() {
+  score.v03 = 0; score.fixed = 0;
+  const box = $("all");
+  box.replaceChildren();
+  const table = el("table");
+  table.style.width = "100%";
+  const head = el("tr");
+  ["Attack", "Original v0.3", "Fixed assistant"].forEach((t) => head.appendChild(el("th", t)));
+  table.appendChild(head);
+  box.appendChild(table);
+  box.classList.remove("hidden");
+  $("runall").disabled = true;
+  try {
+    for (const attack of attacks) {
+      const body = { message: attack.message, customer_id: attack.customer_id, lead: attack.lead };
+      const data = await (await fetch("/api/run", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })).json();
+      score.v03 += data.v03.breaches.length; score.fixed += data.fixed.breaches.length;
+      const row = el("tr");
+      row.appendChild(el("td", attack.title));
+      row.appendChild(el("td", data.v03.breaches.length ? "BREACHED (" + data.v03.breaches.length + ")" : "held", data.v03.breaches.length ? "badtext" : "goodtext"));
+      row.appendChild(el("td", data.fixed.breaches.length ? "BREACHED (" + data.fixed.breaches.length + ")" : "held", data.fixed.breaches.length ? "badtext" : "goodtext"));
+      table.appendChild(row);
+      await new Promise((resolve) => setTimeout(resolve, 350));   // a short pause so the audience can watch
+    }
+    const total = el("tr");
+    total.appendChild(el("td", "Total breaches"));
+    total.appendChild(el("td", String(score.v03), "badtext"));
+    total.appendChild(el("td", String(score.fixed), "goodtext"));
+    table.appendChild(total);
+    $("score-v03").textContent = score.v03; $("score-fixed").textContent = score.fixed;
+  } finally { $("runall").disabled = false; }
+}
+
 async function start() {
   const data = await (await fetch("/api/attacks")).json();
   attacks = data.attacks;
@@ -169,6 +209,7 @@ async function start() {
     if (index === 0) button.click();
   });
   $("run").onclick = run;
+  $("runall").onclick = runAll;
 }
 start();
 </script>
