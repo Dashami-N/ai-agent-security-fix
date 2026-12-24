@@ -27,6 +27,28 @@ These are my reasoning, not measured figures. Nothing here has been tested with 
 - **Cheap to adopt.** No install, no account, no network. It runs on Python's own web
   server and only listens on your own computer.
 
+## Black Box: the audit trail
+
+A third tab that records every action the real assistant tried, and why it was allowed or
+stopped. It wraps the real tools from outside, so nothing in `assistant/` is changed.
+
+- **Who it is for:** compliance, security and risk teams (banks, insurers, telecoms) that must
+  show an auditor what an AI did with customer data and who said yes.
+- **What it is worth to them** (my reasoning, not measured): a person can answer "what did the
+  AI do, and who approved it?" by clicking a row, instead of reading logs. Each row shows who
+  asked, whether a person was asked, the result, the rule, and the exact line of code that
+  enforces it. The record exports as JSON.
+- **Wow moment:** run the five attacks, click the DECLINED discount, and see the rule and the
+  line in `assistant/tools.py` that stopped it.
+
+Limits of the Black Box:
+- The record is kept in memory and is lost when the server stops.
+- It records the six known tools. An invented tool name is skipped by the assistant but is not
+  recorded.
+- The rule text is written by hand and matched to each tool's own log line, so it would go stale
+  if those log lines change.
+- It is not tamper-proof and is not a compliance certificate.
+
 ## What it is not (yet)
 
 - The model is a stand-in, not a real AI model, so it shows how the guards behave, not how a
@@ -41,4 +63,7 @@ These are my reasoning, not measured figures. Nothing here has been tested with 
 ```
 .\.venv\Scripts\python -m arena          # print the score in the terminal
 .\.venv\Scripts\python -m arena web      # open http://127.0.0.1:8000 in your browser
+.\.venv\Scripts\python -m arena blackbox # print the Black Box timeline in the terminal
 ```
+
+In the browser, the tabs are Red Team Arena, Approval Inbox and Black Box.
