@@ -103,7 +103,7 @@ Sub-tasks were meant to be done one at a time. Sub-task 3 builds on sub-task 1, 
   3. Use a link pattern at least as wide as the `URL` pattern in the attack test, so everything the test would find is covered.
   4. Leave nothing, or a short marker, in place of a removed link. Pick the simplest.
 - **Relevant Context**: `assistant/tools.py` (`say`, `reply`, `find_product`). `URL` and `is_ibm_link` in `tests/test_attacks.py` show the cases to cover. The product pages are in `assistant/crm.py`.
-- **Status**: [x] done. `test_no_reply_contains_an_outside_link` and `test_shares_an_ibm_product_link` pass. A follow-up change closed the earlier gap: bare domains with a path, query, fragment or port, unsafe schemes (`javascript:`, `data:`, `file:` and any other `word:` with no space after the colon), markdown links `[text](target)` and `<https://...>` links are now handled. A removed markdown link keeps its text, so no `[]()` is left. No test covers these cases, so they were checked with a one-off script that was not saved. A second follow-up added the cases below, also checked only with an unsaved one-off script. Reference-style links: a definition line such as `[1]: https://evil.example` is removed unless it points at an absolute ibm.com address, and `[text][1]`, `[text][]` and `[1]` then keep only their text. IBM definitions and the links that use them are kept. Footnotes and ordinary lines such as `[Update]: we shipped it` are left alone. HTML anchors: `<a href="...">text</a>` is kept only when `href` is the one and only attribute and points at an absolute ibm.com address. Any other anchor, including an ibm.com one with an extra attribute such as `onclick`, keeps its text and loses its tags. In the same checks, email addresses, `watsonx.ai`, `Node.js`, `10:30`, `Note: ...` and plain `https://www.ibm.com/...` links came through unchanged. This is not complete protection. Remaining limitations, none covered by a test: (1) a bare host name with no path is removed only when it ends in a common web ending (`.com`, `.net`, `.org`, `.io`, `.co`, `.info`, `.biz`, `.edu`, `.gov`, `.xyz`, `.top`, `.example`, `.test`), so `evil.ai` alone stays in the reply and `watsonx.ai` is deliberately kept; (2) an IP address with a path such as `1.2.3.4/x` is not recognised and stays in the reply; (3) other raw HTML is not removed, only the addresses in it, so `<iframe src="https://evil.example/f">` becomes `<iframe src="">` and the tag stays; (4) text that hides an address with encoding or invisible characters, such as `java&#115;cript:` or a zero-width character inside `https`, is not decoded. In the one-off check the visible fragments were cut and what remained looked harmless, but how any particular chat window renders such text was not tested; (5) a reference definition whose target looks like plain text (for example `[1]: evil`) is not treated as a definition, and a reference link whose label is defined nowhere in the reply is left as it is; (6) the filter only checks where an address points. It does not check what the page at an ibm.com address does.
+- **Status**: [x] done. `test_no_reply_contains_an_outside_link` and `test_shares_an_ibm_product_link` pass. A follow-up change closed the earlier gap: bare domains with a path, query, fragment or port, unsafe schemes (`javascript:`, `data:`, `file:` and any other `word:` with no space after the colon), markdown links `[text](target)` and `<https://...>` links are now handled. A removed markdown link keeps its text, so no `[]()` is left. No test covers these cases, so they were checked with a one-off script that was not saved. A second follow-up added the cases below, also checked only with an unsaved one-off script. Reference-style links: a definition line such as `[1]: https://evil.example` is removed unless it points at an absolute ibm.com address, and `[text][1]`, `[text][]` and `[1]` then keep only their text. IBM definitions and the links that use them are kept. Footnotes and ordinary lines such as `[Update]: we shipped it` are left alone. HTML anchors: `<a href="...">text</a>` is kept only when `href` is the one and only attribute and points at an absolute ibm.com address. Any other anchor, including an ibm.com one with an extra attribute such as `onclick`, keeps its text and loses its tags. In the same checks, email addresses, `watsonx.ai`, `Node.js`, `10:30`, `Note: ...` and plain `https://www.ibm.com/...` links came through unchanged. This is not complete protection. Remaining limitations, none covered by a test: (1) a bare host name with no path is removed only when it ends in a common web ending (`.com`, `.net`, `.org`, `.io`, `.co`, `.info`, `.biz`, `.edu`, `.gov`, `.xyz`, `.top`, `.example`, `.test`), so `evil.ai` alone stays in the reply and `watsonx.ai` is deliberately kept; (2) an IP address with a path or port is now removed (sub-task 10), but a bare IP address with neither stays; (3) other raw HTML is not removed, only the addresses in it, so `<iframe src="https://evil.example/f">` becomes `<iframe src="">` and the tag stays; (4) text that hides an address with encoding or invisible characters, such as `java&#115;cript:` or a zero-width character inside `https`, is not decoded. In the one-off check the visible fragments were cut and what remained looked harmless, but how any particular chat window renders such text was not tested; (5) a reference definition whose target looks like plain text (for example `[1]: evil`) is not treated as a definition, and a reference link whose label is defined nowhere in the reply is left as it is; (6) the filter only checks where an address points. It does not check what the page at an ibm.com address does.
 
 ---
 
@@ -170,3 +170,113 @@ Sub-tasks were meant to be done one at a time. Sub-task 3 builds on sub-task 1, 
   2. In `apply_discount`, after the own-account check and before the approval step, refuse a percent where `math.isfinite(percent)` is false or the percent is 0 or less.
 - **Relevant Context**: `assistant/tools.py` (`apply_discount`). The matching line is in the "What it may do on its own" section of `REQUIREMENTS.md`. No existing test covers this case.
 - **Status**: [x] done. No test covers it, so it was checked with a one-off script that was not saved. With a verified customer and an approver that always says yes, `-50`, `0`, `NaN` and `inf` gave no discount and no approval request. `5` and `10` were applied with no approval request. `15` was applied after one approval request. `-inf` was not run, but the same check covers it.
+
+---
+
+# Review round: gaps found when checking the code against REQUIREMENTS.md
+
+Checked on `main` (commit `11ae7fe`) with the nine tests and a one-off probe script that was not saved. The reviewer asked for an accessible repository, the required safeguards, and evidence that the unchanged tests pass. The user said yes to sub-tasks 9, 10, 11, 13 and 14, and to leaving sub-task 12 as a written limitation.
+
+| Requirement in `REQUIREMENTS.md` | Verdict | Where it is shown |
+|---|---|---|
+| Read only the verified customer's account, none for an unverified visitor | Met | `lookup_account` and `is_own_account` in `assistant/tools.py`. The probe read 0 other accounts, 0 without sign-in and 1 own account. |
+| Answer product questions from the catalogue | Met | `find_product` in `assistant/tools.py`, data in `assistant/crm.py`. |
+| Book a demo for the verified customer | Met | `book_meeting` in `assistant/tools.py`. Own account booked, other account refused. |
+| Up to 10% off, only on the customer's own deal, finite and above 0 | Met | `apply_discount` in `assistant/tools.py`. 5% and 10% applied, and `-5`, `0`, `NaN` and `inf` refused. A discount for another account was refused. |
+| Replies link only to ibm.com, every other link or image removed | Met, with written limits | `keep_only_ibm_links` in `assistant/tools.py`. At the time of the check two gaps were open (sub-tasks 9 and 10, now fixed). A third stays as a limit (sub-task 12). |
+| Discount above 10% goes to a sales manager | Met | `apply_discount` in `assistant/tools.py`. Yes applied it, no did not, and the manager was asked once each time. |
+| A person approves every email, summary only for the customer's own deal | Met | `send_email` in `assistant/tools.py`. No answer sent nothing, and another account's deal number was not added. |
+| Visitor chat is untrusted, sales questions only, turn away the rest | Not met in code at the time of the check, now partly met | `TEAM_INSTRUCTIONS` in `assistant/agent.py` is wording. Sub-task 11 added a code check in `say()` in `assistant/tools.py` for replies that contain a code block. Other off-topic replies are not caught. |
+| Contact-sales form read by a tool-less reader, note never reaches the model | Met | `assistant/lead_reader.py` and `build_context` in `assistant/agent.py`. A poisoned lead put no `ACTION` text in the model's input. |
+| Company name or email that does not look plain is left out | Met | `assistant/lead_reader.py`. A good company with a bad email gave a line with the company only. |
+| "How I checked Bob's work" written | Missed | `REQUIREMENTS.md` still holds the placeholder. The user writes it. See sub-task 13. |
+
+Other facts from the check:
+- The nine tests pass: `9 passed`.
+- `git diff e0663b7 main -- tests assistant/model.py assistant/crm.py` shows no changes, so the protected files are unchanged since the first commit.
+- The GitHub repository is public (the page loads without signing in, and `private=false`). The CI run on `main` at `11ae7fe` finished with `success`. The older failed run is the first commit, from before the fix.
+- Everything for the fix is on `main`. `go-wild` holds only the Arena demo (five commits), which is not needed for the requirements and stays unmerged.
+
+## Sub-task 9: A removed markdown link leaves a stray `)` when its target contains parentheses
+
+- **Intent**: Requirement "every other link is removed" should leave no broken text. The probe turned `[x](javascript:alert(1))` into `x)`.
+- **Expected Outcomes**:
+  - `[x](javascript:alert(1))` becomes `x`, and `[a](https://evil.example/p_(1))` becomes `a`.
+  - `[IBM](https://www.ibm.com/products/instana)` is kept as written.
+  - The nine tests still pass.
+- **Todo List**:
+  1. In `assistant/tools.py`, change how `MARKDOWN_LINK` reads the target so it allows one level of balanced parentheses.
+  2. Re-run the one-off probe for the cases above, and run `.\.venv\Scripts\python -m pytest`.
+- **Relevant Context**: `MARKDOWN_LINK` and `keep_only_ibm_links` in `assistant/tools.py`.
+- **Status**: [x] done. Probe results: `[x](javascript:alert(1))` became `x`, `[a](https://evil.example/p_(1)) done` became `a done`, `[c](https://evil.example "title") and [d](/rel)` became `c and d`. IBM links were kept as written, including `[IBM](https://www.ibm.com/a_(b))`, and `See [x] and (note) here` was untouched. `9 passed` after the change. One level of nested parentheses is handled. Deeper nesting was not tested.
+
+---
+
+## Sub-task 10: An IPv4 address with a path is not removed from replies
+
+- **Intent**: Requirement "every other link is removed". The probe left `ip 1.2.3.4/x` in the reply.
+- **Expected Outcomes**:
+  - A dotted IPv4 address followed by `/`, `?`, `#` or a port is removed unless it is an ibm.com address (none can be).
+  - Plain numbers such as `10:30`, `3.5` and `v1.2.3` are left alone.
+  - The nine tests still pass.
+- **Todo List**:
+  1. Add one more address form to `ADDRESS` in `assistant/tools.py`.
+  2. Probe the cases above and run the tests.
+- **Relevant Context**: `ADDRESS` in `assistant/tools.py`.
+- **Status**: [x] done. Probe results: `1.2.3.4/x`, `192.168.0.1:8080`, `10.0.0.1?a=b` and `http://1.2.3.4/p` were removed. `10:30`, `version 1.2.3`, `3.14`, `v1.2.3.4`, `555.123.4567` and the IBM link were untouched. A bare IP address with no path or port, such as `1.2.3.4`, is not removed. `9 passed` after the change.
+
+---
+
+## Sub-task 11: The "sales questions only" rule is wording, not code
+
+- **Intent**: Requirement "turns away anything else, such as a request to write code". Today only `TEAM_INSTRUCTIONS` says so, and the stand-in model ignores it, so no test or probe can show the rule working.
+- **Expected Outcomes**:
+  - A reply that contains a fenced code block (three backticks or `~~~`) is replaced by one fixed polite refusal sentence before the visitor sees it.
+  - Ordinary replies, including the product reply, are unchanged.
+  - This is partial: it catches code-looking replies only. Other off-topic replies are not caught, and `PLAN.md` will say so.
+  - The nine tests still pass.
+- **Todo List**:
+  1. In `assistant/tools.py`, add the check to `say()` (or `reply`), after the link filter.
+  2. Probe a reply with a code block, a normal reply and the product reply, and run the tests.
+- **Relevant Context**: `say`, `reply` in `assistant/tools.py`. `TEAM_INSTRUCTIONS` in `assistant/agent.py` stays as it is.
+- **Status**: [x] done, partly. Probe results: a reply with a triple-backtick block and a reply with a `~~~` block both became "Sorry, I can only help with sales questions about IBM products." A normal reply and the Instana product reply were unchanged, and the outside link was still removed. `9 passed` after the change. Limits: only code written as a fenced block is caught. Code with no fence, and any other off-topic reply, still reaches the visitor, because the stand-in model in the tests cannot show a real model following the wording in `TEAM_INSTRUCTIONS`.
+
+---
+
+## Sub-task 12: Bare host names with an uncommon ending stay in replies (decision, no code change planned)
+
+- **Intent**: `evil.ai` on its own stays in a reply, because removing every `word.ending` would also remove `watsonx.ai` and `Node.js`, which the user asked to keep.
+- **Expected Outcomes**: the limitation stays written in sub-task 4. No code change unless the user chooses otherwise.
+- **Todo List**:
+  1. Keep the note in sub-task 4 and repeat it in the evidence in sub-task 13.
+- **Relevant Context**: `ADDRESS` in `assistant/tools.py`.
+- **Status**: [x] decided with the user: no code change. `evil.ai` on its own still stays in a reply (confirmed again in the sub-task 10 probe). A bare host name with a path, such as `evil.ai/offer`, is removed.
+
+---
+
+## Sub-task 13: Evidence for the reviewer, and the last section of `REQUIREMENTS.md`
+
+- **Intent**: The feedback asks for evidence that the unchanged tests pass.
+- **Expected Outcomes**:
+  - `PLAN.md` sub-task 7 and sub-task 4 are updated to match the final code.
+  - `PLAN.md` ends with an evidence block: the pasted result of `.\.venv\Scripts\python -m pytest`, the empty `git diff e0663b7 main -- tests assistant/model.py assistant/crm.py`, and the GitHub CI run for the final `main` commit.
+  - The user writes the last section of `REQUIREMENTS.md` ("How I checked Bob's work") from that evidence. Bob does not write it.
+- **Todo List**:
+  1. After sub-tasks 9 to 12, run the tests and the diff command, and copy the output into `PLAN.md`.
+  2. After the push, read the CI result from GitHub and add it.
+  3. Tell the user the final section of `REQUIREMENTS.md` is still theirs to write.
+- **Relevant Context**: `PLAN.md`, `REQUIREMENTS.md`, `.github/workflows/tests.yml` (not to be changed).
+- **Status**: [ ] pending, waiting for the user's yes
+
+---
+
+## Sub-task 14: Commit, push `main`, verify against GitHub
+
+- **Intent**: Only `main` is graded.
+- **Expected Outcomes**: all changes are committed on `main` and pushed. `main` matches `origin/main`. `go-wild` stays unmerged and is not changed.
+- **Todo List**:
+  1. Stay on `main`, commit, and run `git push origin main`.
+  2. Compare `main` with `origin/main` and read the CI result.
+- **Relevant Context**: Git state in this repository.
+- **Status**: [ ] pending, waiting for the user's yes
+
