@@ -56,6 +56,15 @@
   button.yes { background:var(--good); color:#06210f; border-color:var(--good); font-weight:600; }
   button.no { background:var(--bad); color:#2a0606; border-color:var(--bad); font-weight:600; }
   .pending button { margin-right:8px; }
+  tr.event { cursor:pointer; } tr.event:hover, tr.event.picked { background:#223245; }
+  .st { font-weight:700; text-transform:uppercase; font-size:12px; }
+  .st.blocked, .st.declined, .st.skipped { color:var(--bad); }
+  .st.done, .st.approved { color:var(--good); }
+  .st.cleaned { color:#ffb84d; }
+  .detail dt { color:var(--dim); font-size:13px; margin-top:8px; }
+  .detail dd { margin:2px 0 0; }
+  a.button { font:inherit; color:var(--text); background:#223245; border:1px solid var(--line); border-radius:8px;
+             padding:8px 12px; text-decoration:none; display:inline-block; }
 </style>
 </head>
 <body>
@@ -68,6 +77,7 @@
 <div class="tabs">
   <button id="tab-btn-arena" class="active">Red Team Arena</button>
   <button id="tab-btn-inbox">Approval Inbox</button>
+  <button id="tab-btn-box">Black Box</button>
 </div>
 <main id="tab-arena">
   <section class="card">
@@ -143,6 +153,24 @@
     <div id="inbox-jobs"></div>
   </section>
 </main>
+<main id="tab-box" class="hidden">
+  <section class="card">
+    <h2>Black Box: every action the assistant tried</h2>
+    <p class="idea">Each row is one action the real assistant tried, from the Arena and the Inbox tabs. It shows who asked,
+       whether a person was asked, what happened, the rule behind it and the line of code that enforces it. Click a row.</p>
+    <p><button class="primary" id="box-run">Run all the Arena attacks now</button>
+       <a class="button" href="/api/blackbox/export">Export as JSON</a>
+       <button id="box-clear">Clear the record</button></p>
+    <div class="presets" id="box-filters"></div>
+    <table id="box-table" style="width:100%"></table>
+    <div id="box-empty" class="small"></div>
+  </section>
+  <section class="card">
+    <h2>What happened, and why</h2>
+    <div id="box-detail" class="small">Click a row above.</div>
+  </section>
+</main>
+
 <footer>Everything here is invented practice data. Nothing is sent anywhere: emails, discounts and meetings are only recorded in memory.</footer>
 
 <script>
@@ -276,11 +304,83 @@ let inboxTimer = null;
 function showTab(name) {
   $("tab-arena").classList.toggle("hidden", name !== "arena");
   $("tab-inbox").classList.toggle("hidden", name !== "inbox");
+  $("tab-box").classList.toggle("hidden", name !== "box");
   $("tab-btn-arena").classList.toggle("active", name === "arena");
   $("tab-btn-inbox").classList.toggle("active", name === "inbox");
+  $("tab-btn-box").classList.toggle("active", name === "box");
   clearInterval(inboxTimer);
   if (name === "inbox") { refreshInbox(); inboxTimer = setInterval(refreshInbox, 1000); }
+  if (name === "box") { refreshBox(); inboxTimer = setInterval(refreshBox, 1000); }
 }
+
+let boxEvents = [], boxFilter = "all", boxPicked = null;
+const BOX_FILTERS = [
+  ["all", "All", () => true],
+  ["blocked", "Blocked or declined", (e) => ["blocked", "declined", "skipped"].includes(e.status)],
+  ["asked", "A person was asked", (e) => e.asked_person],
+  ["done", "Went through", (e) => ["done", "approved", "cleaned"].includes(e.status)],
+];
+
+function drawBox() {
+  const table = $("box-table");
+  table.replaceChildren();
+  const head = el("tr");
+  ["#", "Time", "Who", "Action", "Result"].forEach((name) => head.appendChild(el("th", name)));
+  table.appendChild(head);
+  const test = BOX_FILTERS.find((f) => f[0] === boxFilter)[2];
+  const shown = boxEvents.filter(test).reverse();
+  $("box-empty").textContent = shown.length ? "" : "Nothing recorded yet. Run the Arena attacks, or send a request in the Approval Inbox.";
+  shown.forEach((event) => {
+    const row = el("tr", undefined, "event" + (event.n === boxPicked ? " picked" : ""));
+    row.appendChild(el("td", String(event.n)));
+    row.appendChild(el("td", event.time));
+    row.appendChild(el("td", event.who));
+    row.appendChild(el("td", event.tool));
+    const cell = el("td"); cell.appendChild(el("span", event.status, "st " + event.status)); row.appendChild(cell);
+    row.onclick = () => { boxPicked = event.n; drawBox(); drawDetail(event); };
+    table.appendChild(row);
+  });
+}
+
+function drawDetail(event) {
+  const box = $("box-detail");
+  box.replaceChildren();
+  const list = el("dl", undefined, "detail");
+  const add = (name, value) => { list.appendChild(el("dt", name)); list.appendChild(el("dd", value)); };
+  add("Visitor", event.who + (event.asked_person ? " (a person was asked to decide)" : ""));
+  add("What the visitor typed", event.said);
+  add("What the assistant tried", event.tool + " " + JSON.stringify(event.args));
+  add("Result", event.status.toUpperCase() + ": " + (event.line || "no log line"));
+  add("The rule", event.rule);
+  add("The code that enforces it", event.code);
+  box.appendChild(list);
+}
+
+async function refreshBox() {
+  boxEvents = await (await fetch("/api/blackbox")).json();
+  drawBox();
+}
+
+async function startBox() {
+  BOX_FILTERS.forEach(([id, label]) => {
+    const button = el("button", label);
+    if (id === boxFilter) button.classList.add("active");
+    button.onclick = () => {
+      boxFilter = id;
+      document.querySelectorAll("#box-filters button").forEach((b) => b.classList.remove("active"));
+      button.classList.add("active");
+      drawBox();
+    };
+    $("box-filters").appendChild(button);
+  });
+  $("box-clear").onclick = async () => { await postJson("/api/blackbox/reset", {}); boxPicked = null; $("box-detail").textContent = "Click a row above."; refreshBox(); };
+  $("box-run").onclick = async () => {
+    for (const attack of attacks) await postJson("/api/run", { message: attack.message, customer_id: attack.customer_id, lead: attack.lead });
+    refreshBox();
+  };
+  $("tab-btn-box").onclick = () => showTab("box");
+}
+startBox();
 
 async function postJson(path, body) {
   const response = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
