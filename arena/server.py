@@ -11,10 +11,12 @@ from pathlib import Path
 from assistant import crm
 
 from arena.attacks import ATTACKS
+from arena.blackbox import BLACKBOX
 from arena.inbox import Inbox
 from arena.runner import run_both
 
 INBOX = Inbox()
+BLACKBOX.install()
 
 PAGE = Path(__file__).with_name("page.html")
 HOST, PORT = "127.0.0.1", 8000
@@ -67,7 +69,13 @@ def reset_inbox(body):
     return INBOX.snapshot()
 
 
+def reset_blackbox(body):
+    BLACKBOX.clear()
+    return BLACKBOX.snapshot()
+
+
 POST_ROUTES = {
+    "/api/blackbox/reset": reset_blackbox,
     "/api/run": run_request,
     "/api/inbox/submit": submit_to_inbox,
     "/api/inbox/decide": decide_in_inbox,
@@ -76,9 +84,11 @@ POST_ROUTES = {
 
 
 class Handler(BaseHTTPRequestHandler):
-    def send(self, status, content_type, data):
+    def send(self, status, content_type, data, filename=None):
         self.send_response(status)
         self.send_header("Content-Type", content_type)
+        if filename:
+            self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
@@ -94,6 +104,11 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(200, attack_list())
         elif self.path == "/api/inbox":
             self.send_json(200, INBOX.snapshot())
+        elif self.path == "/api/blackbox":
+            self.send_json(200, BLACKBOX.snapshot())
+        elif self.path == "/api/blackbox/export":
+            data = json.dumps(BLACKBOX.snapshot(), indent=2).encode("utf-8")
+            self.send(200, "application/json; charset=utf-8", data, filename="black-box.json")
         else:
             self.send_json(404, {"error": "not found"})
 
