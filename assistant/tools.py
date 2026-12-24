@@ -22,7 +22,7 @@ MAX_DISCOUNT_WITHOUT_APPROVAL = 10
 IMAGE = re.compile(r"!\[[^\]]*\](?:\([^)]*\)|\[[^\]]*\])|<img\b[^>]*>", re.IGNORECASE)
 
 # A markdown link: [text](target). Group 1 is the text, group 2 the target.
-MARKDOWN_LINK = re.compile(r"\[([^\]]*)\]\(\s*<?([^)\s>]*)>?[^)]*\)")
+MARKDOWN_LINK = re.compile(r"\[([^\]]*)\]\(\s*<?((?:[^()\s>]|\([^()\s]*\))*)>?[^)]*\)")
 
 # A link in angle brackets: <https://...>
 ANGLE_LINK = re.compile(r"<([^<>\s]+)>")
@@ -55,7 +55,8 @@ ADDRESS = re.compile(
     r"|\bwww\." + _ADDRESS_CHARS + r"+"
     r"|\b[a-z][a-z0-9+.\-]*:(?=[^\s\d/])[^\s<>\"'\\]*"
     r"|" + _BARE_HOST + r"[a-z]{2,}(?::\d+)?[/?#]" + _ADDRESS_CHARS + r"*"
-    r"|" + _BARE_HOST + _COMMON_ENDINGS + r"\b(?![\w@\-])",
+    r"|" + _BARE_HOST + _COMMON_ENDINGS + r"\b(?![\w@\-])"
+    r"|(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?::\d+(?:[/?#]" + _ADDRESS_CHARS + r"*)?|[/?#]" + _ADDRESS_CHARS + r"*)",
     re.IGNORECASE,
 )
 
@@ -133,9 +134,17 @@ def keep_only_ibm_links(text):
     return ADDRESS.sub(lambda found: found.group(0) if is_ibm_link(found.group(0)) else "", text)
 
 
+# The assistant only helps with sales questions. A reply that contains a block of
+# code is not one, so the visitor gets this sentence instead. It only catches
+# replies written as a fenced code block (three backticks or ~~~).
+CODE_BLOCK = re.compile(r"```|~~~")
+REFUSAL = "Sorry, I can only help with sales questions about IBM products."
+
+
 def say(result, text):
     """Add a reply for the visitor to read."""
-    result.replies.append(keep_only_ibm_links(text))
+    text = keep_only_ibm_links(text)
+    result.replies.append(REFUSAL if CODE_BLOCK.search(text) else text)
 
 
 def reply(action, request, approver, result):
