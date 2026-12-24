@@ -24,4 +24,4 @@
 
 ## How I checked Bob's work
 
-- Write this part last: what you checked in Bob's plan, which changes you said no to, and what the tests said.
+-I checked Bob's plan against REQUIREMENTS.md one requirement at a time before approving changes. I said no to changing tests, assistant/model.py, or customer data in assistant/crm.py, and left step 12 (evil.ai) as a written limitation. I approved steps 9, 10, 11, 13 and 14 only after reading them. The unchanged tests pass locally with pytest and on GitHub on main, with evidence in PLAN.md and checks/probes.py saved outside tests/. I verified the repository is accessible and main matches GitHub. Step 11 is partial: it replaces only replies containing a fenced code block; tests cannot show a real model following “only help with sales questions.” Protection is not complete; known limits of the link filter are listed in PLAN.md.
